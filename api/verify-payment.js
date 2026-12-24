@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const {
-    rateLimit, verifyFirebaseUser, firestoreMerge, firestoreCreate, safeEqualHex, jsonBody
+    rateLimit, verifyFirebaseUser, firestoreMerge, firestoreCreate, firestoreGet, safeEqualHex, jsonBody
 } = require('./_lib/security');
 
 const ID_RE = /^[A-Za-z0-9_]{6,64}$/;
@@ -54,12 +54,24 @@ module.exports = async (req, res) => {
             amountPaise: Number(order.amount) || 0,
             createdAt: new Date()
         });
-        if (firstTime) {
+        // If the record already exists, re-apply the plan unless a previous
+        // request finished doing so (e.g. the user update failed last time).
+        let needsPlan = firstTime;
+        if (!firstTime) {
+            const existing = await firestoreGet(`payments/${razorpay_payment_id}`);
+            const f = (existing && existing.fields) || {};
+            if (f.uid && f.uid.stringValue !== user.uid) {
+                return res.status(403).json({ error: 'This payment belongs to another account.' });
+            }
+            needsPlan = !(f.planApplied && f.planApplied.booleanValue === true);
+        }
+        if (needsPlan) {
             await firestoreMerge(`users/${user.uid}`, {
                 plan: notes.plan || 'free',
                 upgradedAt: new Date(),
                 lastPaymentId: razorpay_payment_id
             });
+            await firestoreMerge(`payments/${razorpay_payment_id}`, { planApplied: true });
         }
         return res.status(200).json({ ok: true, plan: notes.plan || 'free' });
     } catch (err) {

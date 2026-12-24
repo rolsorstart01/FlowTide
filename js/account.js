@@ -59,6 +59,15 @@ export async function deleteMyAccount() {
     if (typed !== 'DELETE') return;
 
     try {
+        // Firebase only deletes accounts that signed in recently (about 5 minutes).
+        // Check this first so no data is removed if deleteUser would be refused.
+        const token = await user.getIdTokenResult();
+        const authAgeMs = Date.now() - new Date(token.authTime).getTime();
+        if (!(authAgeMs < 4 * 60 * 1000)) {
+            alert("For your security, please log out, log in again and then repeat the deletion within a few minutes.");
+            return;
+        }
+
         const { files, chats } = await collectMyData(user.uid);
         const storage = getStorage();
         for (const f of files.docs) {

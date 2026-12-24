@@ -168,6 +168,14 @@ async function firestoreCreate(collectionPath, docId, data) {
     return true;
 }
 
+/** Read a document. Returns null if it does not exist. */
+async function firestoreGet(docPath) {
+    const r = await firestoreRequest('GET', docPath);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Firestore read failed (${r.status})`);
+    return r.json();
+}
+
 // ---------------------------------------------------------------------------
 // Misc
 // ---------------------------------------------------------------------------
@@ -192,6 +200,7 @@ module.exports = {
     verifyFirebaseUser,
     firestoreMerge,
     firestoreCreate,
+    firestoreGet,
     safeEqualHex,
     jsonBody
 };
