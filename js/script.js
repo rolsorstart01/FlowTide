@@ -157,26 +157,40 @@ function initPricingLogic() {
     });
 }
 
-export async function processPayment(planName, amount) {
+export async function processPayment(planName, storage, api) {
     if (!auth.currentUser) return window.openAuthModal();
     try {
+        const idToken = await auth.currentUser.getIdToken();
         const response = await fetch('/api/create-order', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ amount, planName })
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+            body: JSON.stringify({ planName, storage, api })
         });
         const order = await response.json();
+        if (!response.ok) throw new Error(order.error || 'Could not start payment');
         const options = {
-            key: RZP_KEY_ID,
+            key: order.keyId || RZP_KEY_ID,
             amount: order.amount,
             currency: "INR",
             name: "FlowTide",
             order_id: order.id,
             handler: async (res) => {
-                await updateDoc(doc(db, "users", auth.currentUser.uid), {
-                    plan: planName,
-                    upgradedAt: serverTimestamp()
+                // The plan is upgraded on the server only after the payment
+                // signature has been verified there.
+                const token = await auth.currentUser.getIdToken();
+                const verify = await fetch('/api/verify-payment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({
+                        razorpay_order_id: res.razorpay_order_id,
+                        razorpay_payment_id: res.razorpay_payment_id,
+                        razorpay_signature: res.razorpay_signature
+                    })
                 });
+                if (!verify.ok) {
+                    alert("We received your payment but could not confirm it yet. Please contact support with your payment ID: " + res.razorpay_payment_id);
+                    return;
+                }
                 window.location.href = '/main';
             }
         };

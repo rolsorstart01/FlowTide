@@ -160,10 +160,11 @@
         // --- 2. UPGRADE HOOK ---
         window.initiateUpgrade = (plan) => {
             const prefix = plan === 'Starter' ? 's' : (plan === 'Professional' ? 'p' : 'e');
-            const priceElement = document.getElementById(`${prefix}-price`);
-            const amount = parseInt(priceElement.innerText.replace(/,/g, ''));
+            // Only the plan and slider values are sent; the server computes the price.
+            const storage = parseInt(document.getElementById(`${prefix}-storage`).value, 10);
+            const api = parseInt(document.getElementById(`${prefix}-api`).value, 10);
 
-            processPayment(plan, amount);
+            processPayment(plan, storage, api);
         };
 
         // --- 3. AUTH MODAL LOGIC (Already yours, kept for completeness) ---
