@@ -5,6 +5,7 @@ import {
     collection, addDoc, serverTimestamp, query, where, orderBy, onSnapshot, doc, deleteDoc, updateDoc 
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db, auth } from "./script.js";
+import { escapeHtml, MAX_UPLOAD_BYTES, ALLOWED_UPLOAD_TYPES } from "./sanitize.js";
 
 const storage = getStorage();
 
@@ -13,10 +14,14 @@ export async function triggerUpload() {
 
     const input = document.createElement('input');
     input.type = 'file';
+    input.accept = ALLOWED_UPLOAD_TYPES.join(',');
     
     input.onchange = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
+        if (file.size > MAX_UPLOAD_BYTES) return alert("Files must be 10 MB or smaller.");
+        if (!ALLOWED_UPLOAD_TYPES.includes(file.type)) return alert("This file type is not allowed.");
+        const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100);
 
         const container = document.querySelector('.page-animate section.container');
         const progressWrapper = document.createElement('div');
@@ -24,7 +29,7 @@ export async function triggerUpload() {
         progressWrapper.style = "margin-bottom: 20px; background: #111; padding: 15px; border-radius: 8px; border: 1px solid #222;";
         progressWrapper.innerHTML = `
             <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                <span style="font-size: 0.85rem; color: #eee;">Uploading ${file.name}...</span>
+                <span style="font-size: 0.85rem; color: #eee;">Uploading ${escapeHtml(file.name)}...</span>
                 <span id="upload-perc" style="font-size: 0.85rem; color: #00d2ff;">0%</span>
             </div>
             <div style="width: 100%; height: 4px; background: #222; border-radius: 10px; overflow: hidden;">
@@ -32,8 +37,8 @@ export async function triggerUpload() {
             </div>`;
         container.prepend(progressWrapper);
 
-        const fileRef = ref(storage, `uploads/${auth.currentUser.uid}/${Date.now()}_${file.name}`);
-        const uploadTask = uploadBytesResumable(fileRef, file);
+        const fileRef = ref(storage, `uploads/${auth.currentUser.uid}/${Date.now()}_${safeName}`);
+        const uploadTask = uploadBytesResumable(fileRef, file, { contentType: file.type });
 
         uploadTask.on('state_changed', 
             (snap) => {
@@ -45,7 +50,8 @@ export async function triggerUpload() {
             async () => {
                 const url = await getDownloadURL(uploadTask.snapshot.ref);
                 await addDoc(collection(db, "files"), {
-                    name: file.name,
+                    name: safeName,
+                    type: file.type,
                     url: url,
                     storagePath: uploadTask.snapshot.ref.fullPath,
                     size: file.size,
@@ -79,7 +85,7 @@ export function initFileListing() {
                     <div style="display: flex; align-items: center; gap: 12px;">
                         <i class="ph ph-file-spreadsheet" style="font-size: 1.4rem; color: #00d2ff;"></i>
                         <div>
-                            <p style="margin:0; font-weight: 600; font-size: 0.9rem;">${file.name}</p>
+                            <p style="margin:0; font-weight: 600; font-size: 0.9rem;">${escapeHtml(file.name)}</p>
                             <label style="font-size: 0.7rem; color: ${file.sharedWithAI ? '#00ff88' : '#666'}; cursor: pointer;">
                                 <input type="checkbox" ${file.sharedWithAI ? 'checked' : ''} onchange="window.toggleAISharing('${id}', this.checked)"> 
                                 Allow AI Analysis
@@ -87,8 +93,8 @@ export function initFileListing() {
                         </div>
                     </div>
                     <div style="display: flex; gap: 8px;">
-                        <a href="${file.url}" target="_blank" class="btn-icon"><i class="ph ph-download-simple"></i></a>
-                        <button onclick="window.deleteUserFile('${id}', '${file.storagePath}')" class="btn-icon" style="color: #ff4444;"><i class="ph ph-trash"></i></button>
+                        <a href="${escapeHtml(file.url)}" target="_blank" rel="noopener noreferrer" class="btn-icon"><i class="ph ph-download-simple"></i></a>
+                        <button onclick="window.deleteUserFile('${escapeHtml(id)}', '${escapeHtml(file.storagePath)}')" class="btn-icon" style="color: #ff4444;"><i class="ph ph-trash"></i></button>
                     </div>
                 </div>`;
         });
@@ -118,9 +124,9 @@ window.openFileSelector = async () => {
     
     // 2. Simple Modal/Overlay to select
     let fileHtml = snap.docs.map(d => `
-        <div onclick="window.selectFileForAI('${d.data().url}', '${d.data().type}', '${d.data().name}')" 
+        <div onclick="window.selectFileForAI(${escapeHtml(JSON.stringify(d.data().url))}, ${escapeHtml(JSON.stringify(d.data().type || ''))}, ${escapeHtml(JSON.stringify(d.data().name))})" 
              style="padding:10px; border-bottom:1px solid #222; cursor:pointer;">
-            ${d.data().name}
+            ${escapeHtml(d.data().name)}
         </div>
     `).join('');
 
@@ -141,7 +147,7 @@ function updateAttachmentUI() {
     const div = document.getElementById('attachment-preview');
     div.innerHTML = selectedFilesForChat.map(f => `
         <span style="background: #00d2ff22; color: #00d2ff; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; border: 1px solid #00d2ff44;">
-            ${f.name}
+            ${escapeHtml(f.name)}
         </span>
     `).join('');
 }

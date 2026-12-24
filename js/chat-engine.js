@@ -2,6 +2,7 @@
 import { collection, addDoc, serverTimestamp, query, orderBy, onSnapshot, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db, auth } from "./script.js";
 import { currentUser as legacyUser } from "./config.js";
+import { escapeHtml } from "./sanitize.js";
 
 let activeChannelId = null;
 let unsubscribeMessages = null;
@@ -19,7 +20,7 @@ export function initDiscordChat() {
             const div = document.createElement('div');
             div.style.cssText = "padding: 10px; cursor: pointer; border-radius: 5px; margin-bottom: 5px; color: #aaa;";
             div.className = `channel-item ${activeChannelId === docSnap.id ? 'active' : ''}`;
-            div.innerHTML = `<i class="ph ph-hash"></i> ${data.name}`;
+            div.innerHTML = `<i class="ph ph-hash"></i> ${escapeHtml(data.name)}`;
             div.onclick = () => switchChannel(docSnap.id, data.name);
             list.appendChild(div);
         });
@@ -31,7 +32,7 @@ export function initDiscordChat() {
         chatForm.onsubmit = async (e) => {
             e.preventDefault();
             const input = document.getElementById('chat-input');
-            const text = input.value.trim();
+            const text = input.value.trim().slice(0, 2000);
             if (!text || !activeChannelId) return;
 
             try {
@@ -66,7 +67,7 @@ function setupChannelModal() {
     if (confirmBtn) {
         confirmBtn.onclick = async () => {
             const input = document.getElementById('new-channel-input');
-            const name = input.value.trim().toLowerCase().replace(/\s+/g, '-');
+            const name = input.value.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '').slice(0, 40);
             if (name) {
                 try {
                     await addDoc(collection(db, "channels"), {
@@ -107,8 +108,8 @@ function switchChannel(id, name) {
             stream.insertAdjacentHTML('beforeend', `
 <div style="margin-bottom: 15px; display: flex; flex-direction: column; align-items: ${isMe ? 'flex-end' : 'flex-start'};">
     <div style="background: ${isMe ? '#ffffff' : '#000000'}; color: ${isMe ? '#000000' : '#ffffff'}; padding: 10px 15px; border-radius: 15px; max-width: 70%; border: ${isMe ? '1px solid #ffffffff' : 'none'};">
-        <small style="display: block; font-size: 0.7rem; opacity: 10;">${msg.senderName}</small>
-        <p style="margin: 5px 0 0 0;">${msg.text}</p>
+        <small style="display: block; font-size: 0.7rem; opacity: 10;">${escapeHtml(msg.senderName)}</small>
+        <p style="margin: 5px 0 0 0;">${escapeHtml(msg.text)}</p>
     </div>
     
     <span style="font-size: 0.65rem; color: #ffffffff; margin-top: 4px;">${time}</span>

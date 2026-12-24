@@ -1,6 +1,7 @@
 //  ../js/ai-handler.js
 import { collection, addDoc, updateDoc, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db, auth } from "./script.js";
+import { escapeHtml } from "./sanitize.js";
 export function initAIRecommender() {
     const input = document.getElementById('ai-user-input');
     const sendBtn = document.getElementById('ai-send-btn');
@@ -8,13 +9,14 @@ export function initAIRecommender() {
 
     if (!sendBtn || !input) return;
 
-    const appendAIMessage = (role, text) => {
+    // `html` is trusted markup built in this file; `text` is escaped.
+    const appendAIMessage = (role, text, html = false) => {
         const div = document.createElement('div');
         div.className = `ai-message ${role}`;
         div.innerHTML = `
             <div class="bubble">
                 ${role === 'ai' ? '<small>Business Architect</small>' : ''}
-                <p>${text}</p>
+                <p>${html ? text : escapeHtml(text)}</p>
             </div>`;
         chatWindow.appendChild(div);
         chatWindow.scrollTop = chatWindow.scrollHeight;
@@ -34,13 +36,15 @@ export function initAIRecommender() {
                 <span></span><span></span><span></span>
             </div>
         `;
-        const loadingDiv = appendAIMessage('ai', loadingHTML);
+        const loadingDiv = appendAIMessage('ai', loadingHTML, true);
         loadingDiv.classList.add('loading-pulse');
 
         try {
+            if (!auth.currentUser) throw new Error('signed out');
+            const idToken = await auth.currentUser.getIdToken();
             const response = await fetch('/api/generate', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
                 body: JSON.stringify({ prompt })
             });
 
@@ -49,7 +53,7 @@ export function initAIRecommender() {
 
             // Remove animation and show result
             loadingDiv.classList.remove('loading-pulse');
-            loadingDiv.querySelector('p').innerHTML = data.text.replace(/\n/g, '<br>');
+            loadingDiv.querySelector('p').innerHTML = escapeHtml(data.text).replace(/\n/g, '<br>');
         } catch (err) {
             loadingDiv.classList.remove('loading-pulse');
             loadingDiv.querySelector('p').style.color = "#ff4444";
