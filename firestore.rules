@@ -1,0 +1,98 @@
+rules_version = '2';
+// FlowTide Firestore rules (owner-scoped). Deploy with: firebase deploy --only firestore:rules
+// Plan / billing fields can only be changed by the server (/api/verify-payment uses a service account,
+// which bypasses these rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    // Fields a browser may never set or change on its own user document.
+    function protectedFields() {
+      return ['plan', 'apiLimit', 'upgradedAt', 'lastPaymentId', 'role', 'companyId'];
+    }
+
+    match /users/{uid} {
+      allow read: if isUser(uid);
+      allow create: if isUser(uid)
+        && request.resource.data.plan == 'free'
+        && !request.resource.data.keys().hasAny(['apiLimit', 'upgradedAt', 'lastPaymentId', 'role', 'companyId']);
+      // Usage counters may only go up from the client.
+      allow update: if isUser(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedFields())
+        && (!('tokensUsed' in request.resource.data)
+            || request.resource.data.tokensUsed >= resource.data.get('tokensUsed', 0));
+      allow delete: if isUser(uid);
+    }
+
+    // Payment records are written only by the server.
+    match /payments/{paymentId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /files/{fileId} {
+      allow read, delete: if signedIn() && resource.data.owner == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow update: if signedIn() && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner;
+    }
+
+    match /ai_chats/{chatId} {
+      function participant() {
+        return signedIn() && request.auth.uid in resource.data.participants;
+      }
+      allow read, delete: if participant();
+      allow create: if signedIn() && request.resource.data.participants == [request.auth.uid];
+      allow update: if participant()
+        && request.resource.data.participants == resource.data.participants;
+
+      match /messages/{messageId} {
+        function chatParticipant() {
+          return signedIn()
+            && request.auth.uid in get(/databases/$(database)/documents/ai_chats/$(chatId)).data.participants;
+        }
+        allow read, create, delete: if chatParticipant();
+        allow update: if false;
+      }
+    }
+
+    // Team chat: only members of the same company (users/{uid}.companyId, which only the
+    // server/admin can set) can see or post in a company's channels.
+    match /channels/{channelId} {
+      function myCompany() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('companyId', null);
+      }
+      allow read: if signedIn() && myCompany() != null && resource.data.companyId == myCompany();
+      allow create: if signedIn() && myCompany() != null && request.resource.data.companyId == myCompany()
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      allow update, delete: if false;
+
+      match /messages/{messageId} {
+        function channelCompany() {
+          return get(/databases/$(database)/documents/channels/$(channelId)).data.companyId;
+        }
+        allow read: if signedIn() && myCompany() != null && channelCompany() == myCompany();
+        allow create: if signedIn() && myCompany() != null && channelCompany() == myCompany()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 2000;
+        allow update, delete: if false;
+      }
+    }
+
+    // Waitlist: anyone may add an email, nobody can read the list from the browser.
+    match /waitlist/{entryId} {
+      allow create: if request.resource.data.keys().hasOnly(['email', 'timestamp', 'status'])
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && request.resource.data.status == 'pending';
+      allow read, update, delete: if false;
+    }
+
+    // Everything else is closed by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

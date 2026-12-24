@@ -1,0 +1,19 @@
+rules_version = '2';
+// FlowTide Storage rules. Deploy with: firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Each user can only read/write their own folder. Max 10 MB, documents and images only.
+    match /uploads/{userId}/{fileName} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && request.resource.size <= 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/(png|jpeg|webp)')
+            || request.resource.contentType.matches('application/pdf')
+            || request.resource.contentType.matches('text/(plain|csv)')
+            || request.resource.contentType.matches('application/(msword|vnd\\.ms-excel|vnd\\.openxmlformats-officedocument\\..*)'));
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

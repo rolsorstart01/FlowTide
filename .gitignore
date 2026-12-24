@@ -1,8 +1,18 @@
-#../.gitignore
-# Ignore OS files
+# OS files
 .DS_Store
 Thumbs.db
 
-# Ignore local environment files if you use them later
+# Environment files (keep .env.example tracked)
 .env
-keys/rzp-key (1).csv
+.env.*
+!.env.example
+
+# Keys and credentials - never commit these
+keys/
+*.csv
+*.pem
+*service-account*.json
+
+# Dependencies / build output
+node_modules/
+.vercel/
