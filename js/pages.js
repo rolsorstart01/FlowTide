@@ -116,5 +116,25 @@ export const pages = {
                 </div>
             </div>
         </div>
-    </div>`
+    </div>`,
+    account: `
+        <div class="page-animate">
+            <section class="container" style="padding: 60px 24px; max-width: 720px;">
+                <h1 style="font-size: 2rem; font-weight: 700;">Account &amp; Privacy</h1>
+                <p style="color: var(--text-secondary); margin-top: 4px;">Download or delete the data FlowTide holds about you.</p>
+                <div style="margin-top: 30px; padding: 20px; border: 1px solid #222; border-radius: 12px;">
+                    <h3>Download my data</h3>
+                    <p style="color: #888; margin: 8px 0 16px;">Get a JSON file with your profile, file list, AI chats and payment records.</p>
+                    <button id="export-data-btn" class="btn btn-outline">Download my data</button>
+                </div>
+                <div style="margin-top: 20px; padding: 20px; border: 1px solid #442222; border-radius: 12px;">
+                    <h3 style="color: #ff6b6b;">Delete my account</h3>
+                    <p style="color: #888; margin: 8px 0 16px;">Permanently deletes your login, profile, uploaded files and AI chats. This cannot be undone.
+                        Payment records may be kept where the law requires (see the Privacy Policy).</p>
+                    <button id="delete-account-btn" class="btn" style="background:#ff4444; color:#fff;">Delete my account</button>
+                </div>
+                <p style="margin-top: 20px; font-size: 0.85rem;"><a href="/pages/legal/privacy.html" target="_blank">Privacy Policy</a> &middot;
+                    <a href="/pages/legal/terms.html" target="_blank">Terms of Service</a></p>
+            </section>
+        </div>`
 };

@@ -16,6 +16,7 @@ import { pages } from "./pages.js";
 import { initAIRecommender } from "./ai-handler.js";
 import { initCookieConsent } from "./cookie-handler.js";
 import { initDiscordChat } from "./chat-engine.js";
+import { initAccountPage } from "./account.js";
 
 // --- 1. INITIALIZATION ---
 const app = initializeApp(firebaseConfig);
@@ -90,6 +91,7 @@ function loadPageContent(pageKey) {
     if (pageKey === 'ai') initAIRecommender();
     if (pageKey === 'files') initFileListing();
     if (pageKey === 'pricing') initPricingLogic();
+    if (pageKey === 'account') initAccountPage();
 }
 
 // Global Auth State Observer
