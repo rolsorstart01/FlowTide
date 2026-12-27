@@ -1,5 +1,5 @@
 // ../js/chat-engine.js
-import { collection, addDoc, serverTimestamp, query, orderBy, onSnapshot, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { collection, addDoc, serverTimestamp, query, orderBy, onSnapshot, where, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db, auth } from "./script.js";
 import { currentUser as legacyUser } from "./config.js";
 
@@ -95,11 +95,13 @@ function switchChannel(id, name) {
 
     if (unsubscribeMessages) unsubscribeMessages();
 
-    const msgQuery = query(collection(db, "channels", id, "messages"), orderBy("timestamp", "asc"));
+    // Only the newest 100 messages: each one read counts against the Firestore free quota,
+    // and a long channel would otherwise be read in full every time it is opened.
+    const msgQuery = query(collection(db, "channels", id, "messages"), orderBy("timestamp", "desc"), limit(100));
     unsubscribeMessages = onSnapshot(msgQuery, (snapshot) => {
         if (!stream) return;
         stream.innerHTML = "";
-        snapshot.forEach(docSnap => {
+        snapshot.docs.slice().reverse().forEach(docSnap => {
             const msg = docSnap.data();
             const isMe = msg.senderId === (auth.currentUser?.uid || legacyUser.id);
             const time = msg.timestamp ? msg.timestamp.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';

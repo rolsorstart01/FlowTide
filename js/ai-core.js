@@ -1,7 +1,7 @@
 import { db, auth } from "./script.js";
 import { 
     collection, addDoc, query, where, orderBy, onSnapshot, 
-    doc, getDoc, updateDoc, arrayUnion, serverTimestamp, getDocs 
+    doc, getDoc, updateDoc, arrayUnion, serverTimestamp, getDocs, limit 
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
 
@@ -64,9 +64,12 @@ export function initAIWorkspace() {
 
         try {
             // Get History from Firestore
-            const historyQ = query(collection(db, "ai_chats", currentChatId, "messages"), orderBy("timestamp", "asc"));
+            // The newest 40 messages are enough context, and keep Firestore reads and AI tokens flat as a chat grows.
+            const historyQ = query(collection(db, "ai_chats", currentChatId, "messages"), orderBy("timestamp", "desc"), limit(40));
             const historySnap = await getDocs(historyQ);
-            const history = historySnap.docs.map(d => ({ role: d.data().role, parts: [{ text: d.data().text }] }));
+            const history = historySnap.docs.slice().reverse().map(d => ({ role: d.data().role, parts: [{ text: d.data().text }] }));
+            // Gemini wants the history to start with the person's message, not the AI's.
+            while (history.length && history[0].role !== "user") history.shift();
 
             // Check Limits
             const usage = await validateUsage(text, history);
@@ -134,10 +137,10 @@ window.switchAIChat = (id) => {
     chatWindow.innerHTML = ''; // Clear UI
     
     // Listen to messages for this specific shared chat
-    const q = query(collection(db, "ai_chats", id, "messages"), orderBy("timestamp", "asc"));
+    const q = query(collection(db, "ai_chats", id, "messages"), orderBy("timestamp", "desc"), limit(100));
     onSnapshot(q, (snap) => {
         chatWindow.innerHTML = '';
-        snap.forEach(doc => appendMessage(doc.data().role, doc.data().text));
+        snap.docs.slice().reverse().forEach(doc => appendMessage(doc.data().role, doc.data().text));
     });
 };
 

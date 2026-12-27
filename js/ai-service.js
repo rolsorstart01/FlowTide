@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
-import { doc, getDoc, updateDoc, collection, addDoc, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { doc, getDoc, updateDoc, collection, addDoc, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { db, auth } from "./script.js";
 
 const API_KEY = "YOUR_API_KEY"; 
@@ -51,14 +51,17 @@ export async function generateAIResponse(chatId, promptText, attachedFiles = [])
     
     // 1. Fetch Chat History from Firestore
     const messagesRef = collection(db, "ai_chats", chatId, "messages");
-    const q = query(messagesRef, orderBy("timestamp", "asc"));
+    // Newest 40 messages only, so reads and AI tokens stay flat as a chat grows.
+    const q = query(messagesRef, orderBy("timestamp", "desc"), limit(40));
     const historySnap = await getDocs(q);
     
     // Format history for Gemini API
-    const history = historySnap.docs.map(doc => ({
+    const history = historySnap.docs.slice().reverse().map(doc => ({
         role: doc.data().role,
         parts: [{ text: doc.data().text }]
     }));
+    // Gemini wants the history to start with the person's message, not the AI's.
+    while (history.length && history[0].role !== "user") history.shift();
 
     // 2. Prepare the new message payload with specific files
     const newParts = [{ text: promptText }];
